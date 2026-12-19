@@ -12,39 +12,36 @@
 
 set -euo pipefail
 
+# shellcheck source=lib/scripts-common/all.sh
+source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/lib/scripts-common/all.sh"
+
 readonly MAX_BYTES=$((1024 * 1024))
 
-repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+repo_root="$(path_repo_root)"
 input="${1:-${repo_root}/logo.svg}"
 output="${2:-${input%.svg}.png}"
 size="${3:-128}"
 
-if [[ ! -f "${input}" ]]; then
-  echo "Input SVG not found: ${input}" >&2
-  exit 1
-fi
-if ! [[ "${size}" =~ ^[1-9][0-9]*$ ]]; then
-  echo "Size must be a positive integer: ${size}" >&2
-  exit 1
-fi
+[[ -f "${input}" ]] || console_die "Input SVG not found: ${input}"
+[[ "${size}" =~ ^[1-9][0-9]*$ ]] || console_die "Size must be a positive integer: ${size}"
 
-if command -v rsvg-convert > /dev/null; then
-  rsvg-convert --width "${size}" --height "${size}" --keep-aspect-ratio --format png --output "${output}" "${input}"
-elif command -v inkscape > /dev/null; then
-  inkscape "${input}" --export-type=png --export-filename="${output}" \
-    --export-width="${size}" --export-height="${size}" 2> /dev/null
-elif command -v magick > /dev/null; then
-  magick -background none -density 384 "${input}" -resize "${size}x${size}" \
-    -gravity center -extent "${size}x${size}" "PNG32:${output}"
-else
-  echo "No SVG converter found. Install librsvg (rsvg-convert), Inkscape or ImageMagick." >&2
-  exit 1
-fi
+converter="$(cmd_first_of rsvg-convert inkscape magick)" ||
+  console_die "No SVG converter found. Install librsvg (rsvg-convert), Inkscape or ImageMagick."
+case "${converter}" in
+  rsvg-convert)
+    rsvg-convert --width "${size}" --height "${size}" --keep-aspect-ratio --format png --output "${output}" "${input}"
+    ;;
+  inkscape)
+    inkscape "${input}" --export-type=png --export-filename="${output}" \
+      --export-width="${size}" --export-height="${size}" 2> /dev/null
+    ;;
+  magick)
+    magick -background none -density 384 "${input}" -resize "${size}x${size}" \
+      -gravity center -extent "${size}x${size}" "PNG32:${output}"
+    ;;
+esac
 
 bytes="$(wc -c < "${output}")"
-if (( bytes > MAX_BYTES )); then
-  echo "Converted icon is ${bytes} bytes, over NuGet's 1 MB limit: ${output}" >&2
-  exit 1
-fi
+(( bytes <= MAX_BYTES )) || console_die "Converted icon is ${bytes} bytes, over NuGet's 1 MB limit: ${output}"
 
 echo "Wrote ${output} (${size}x${size}, ${bytes} bytes)"

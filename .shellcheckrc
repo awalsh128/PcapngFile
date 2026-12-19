@@ -1,0 +1,3 @@
+# Resolve `source` paths from each script's folder, so `shellcheck -x` finds scripts/lib/scripts-common.
+external-sources=true
+source-path=SCRIPTDIR
